@@ -70,26 +70,23 @@ void cvRecodedCanny(const cv::Mat& imgGraySrc,
     if((aperture_size & 1) == 0 || aperture_size < 3 || aperture_size > 7)
         CV_Error(CV_StsBadFlag, "");
 
-    // Apply the (9x9) 2D following kernel for the derivatives in x and y direction
-    const cv::Mat kerneldX = (cv::Mat_<float>(9,9) <<
-    -0.000000143284235f, -0.000003558691641f, -0.000028902492951f, -0.000064765993382f, 0.f, 0.000064765993382f, 0.000028902492951f, 0.000003558691641f, 0.000000143284235f,
-    -0.000004744922188f, -0.000117847682078f, -0.000957119116802f, -0.002144755142391f, 0.f, 0.002144755142391f, 0.000957119116802f, 0.000117847682078f, 0.000004744922188f,
-    -0.000057804985902f, -0.001435678675203f, -0.011660097860113f, -0.026128466569370f, 0.f, 0.026128466569370f, 0.011660097860113f, 0.001435678675203f, 0.000057804985902f,
-    -0.000259063973527f, -0.006434265427174f, -0.052256933138740f, -0.117099663048638f, 0.f, 0.117099663048638f, 0.052256933138740f, 0.006434265427174f, 0.000259063973527f,
-    -0.000427124283626f, -0.010608310271112f, -0.086157117207395f, -0.193064705260108f, 0.f, 0.193064705260108f, 0.086157117207395f, 0.010608310271112f, 0.000427124283626f,
-    -0.000259063973527f, -0.006434265427174f, -0.052256933138740f, -0.117099663048638f, 0.f, 0.117099663048638f, 0.052256933138740f, 0.006434265427174f, 0.000259063973527f,
-    -0.000057804985902f, -0.001435678675203f, -0.011660097860113f, -0.026128466569370f, 0.f, 0.026128466569370f, 0.011660097860113f, 0.001435678675203f, 0.000057804985902f,
-    -0.000004744922188f, -0.000117847682078f, -0.000957119116802f, -0.002144755142391f, 0.f, 0.002144755142391f, 0.000957119116802f, 0.000117847682078f, 0.000004744922188f,
-    -0.000000143284235f, -0.000003558691641f, -0.000028902492951f, -0.000064765993382f, 0.f, 0.000064765993382f, 0.000028902492951f, 0.000003558691641f, 0.000000143284235f);
+    // Derivatives in x and y: a 9x9 derivative-of-Gaussian kernel (sigma 1), applied as its two 1-D
+    // factors, gauss(k) = exp(-k^2/2) and deriv(k) = k exp(-k^2/2) / pi for k = -4..4.
+    // Same result as filter2D with the full 9x9 kernel, which OpenCV computes by DFT on ARM and costs
+    // several times more.
+    const cv::Mat gauss = (cv::Mat_<float>(1,9) <<
+    0.000335462627903f, 0.011108996538242f, 0.135335283236613f, 0.606530659712633f, 1.f,
+    0.606530659712633f, 0.135335283236613f, 0.011108996538242f, 0.000335462627903f);
+    const cv::Mat deriv = (cv::Mat_<float>(1,9) <<
+    -0.000427124283626f, -0.010608310271112f, -0.086157117207395f, -0.193064705260108f, 0.f,
+    0.193064705260108f, 0.086157117207395f, 0.010608310271112f, 0.000427124283626f);
 
-    const cv::Mat kerneldY = kerneldX.t();
-
-    // defaults for cv::filter2D
+    // defaults for cv::sepFilter2D
     const cv::Point anchor{-1, -1};
     const double delta{0};
 
-    cv::filter2D(imgGraySrc, imgDX, CV_16SC1, kerneldX, anchor, delta, cv::BORDER_REPLICATE);
-    cv::filter2D(imgGraySrc, imgDY, CV_16SC1, kerneldY, anchor, delta, cv::BORDER_REPLICATE);
+    cv::sepFilter2D(imgGraySrc, imgDX, CV_16SC1, deriv, gauss, anchor, delta, cv::BORDER_REPLICATE);
+    cv::sepFilter2D(imgGraySrc, imgDY, CV_16SC1, gauss, deriv, anchor, delta, cv::BORDER_REPLICATE);
 
 #ifndef USE_INTEGER_REP
     if(flags & CV_CANNY_L2_GRADIENT)
